@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: twitch-quran-stream
+  cancel-in-progress: false
+
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -16,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Install dependencies
         run: |
@@ -28,11 +34,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          STATE_FILE=".github/stream_state.txt"
-          mkdir -p "$HOME/stream_work"
-          cd "$HOME/stream_work"
+          set -euo pipefail
 
-          LATEST_TAG=$(gh release list --repo "$REPO" --limit 1 --json tagName --jq '.[0].tagName')
+          if [ -z "$STREAM_KEY" ]; then
+            echo "خطأ: متغير TWITCH_STREAM_KEY غير موجود أو فارغ."
+            exit 1
+          fi
+
+          STATE_FILE=".github/stream_state.txt"
+          WORK_DIR="$HOME/stream_work"
+          REPO_DIR="$GITHUB_WORKSPACE"
+
+          mkdir -p "$WORK_DIR"
+          cd "$WORK_DIR"
+
+          LATEST_TAG=$(gh release list --repo "$REPO" --limit 1 --json tagName --jq '.[0].tagName // empty')
           if [ -z "$LATEST_TAG" ]; then
             echo "لا يوجد Release منشور."
             exit 1
@@ -52,34 +68,27 @@ jobs:
           TOTAL=${#ALL_FILES[@]}
           START_INDEX=0
 
-          REPO_DIR="$GITHUB_WORKSPACE"
           if [ -f "$REPO_DIR/$STATE_FILE" ]; then
             LAST_FILE=$(tr -d '\r\n' < "$REPO_DIR/$STATE_FILE")
             for i in "${!ALL_FILES[@]}"; do
               if [ "${ALL_FILES[$i]}" = "$LAST_FILE" ]; then
                 START_INDEX=$(( (i + 1) % TOTAL ))
-                echo "آخر فيديو تم البدء به قبل الانقطاع: $LAST_FILE — سيتم البدء من الفيديو التالي: ${ALL_FILES[$START_INDEX]}"
+                echo "آخر فيديو تم البدء به: $LAST_FILE — سيتم البدء من: ${ALL_FILES[$START_INDEX]}"
                 break
               fi
             done
           fi
 
+          (
+            cd "$REPO_DIR"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          )
+
           IDX=$START_INDEX
           while true; do
             file="${ALL_FILES[$IDX]}"
             rm -f current.mp4
-
-            # تسجيل الفيديو الحالي كآخر فيديو تم البدء ببثه
-            mkdir -p "$(dirname "$REPO_DIR/$STATE_FILE")"
-            printf '%s\n' "$file" > "$REPO_DIR/$STATE_FILE"
-            (
-              cd "$REPO_DIR"
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add "$STATE_FILE"
-              git commit -m "Update last streamed video: $file" --quiet || true
-              git push --quiet || true
-            )
 
             echo "جاري تحميل: $file"
             if ! gh release download "$LATEST_TAG" --repo "$REPO" -p "$file" -O current.mp4; then
@@ -93,6 +102,18 @@ jobs:
               IDX=$(( (IDX + 1) % TOTAL ))
               continue
             fi
+
+            mkdir -p "$(dirname "$REPO_DIR/$STATE_FILE")"
+            printf '%s\n' "$file" > "$REPO_DIR/$STATE_FILE"
+            (
+              cd "$REPO_DIR"
+              git add "$STATE_FILE"
+              if ! git diff --cached --quiet; then
+                git commit -m "Update last streamed video: $file" --quiet
+                git pull --rebase --quiet || true
+                git push --quiet || true
+              fi
+            )
 
             echo "جاري بث: $file"
             ffmpeg -nostdin -re -i current.mp4 \

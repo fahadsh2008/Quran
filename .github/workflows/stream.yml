@@ -1,0 +1,51 @@
+name: Twitch Quran Stream
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'
+
+jobs:
+  stream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg jq curl
+
+      - name: Fetch and stream videos sequentially
+        env:
+          STREAM_KEY: ${{ secrets.TWITCH_STREAM_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p videos
+          cd videos
+
+          curl -s -H "Authorization: Bearer $GITHUB_TOKEN" \
+            "https://api.github.com/repos/$REPO/releases/latest" \
+            | jq -r '.assets[] | select(.name | endswith(".mp4")) | "\(.name)\t\(.browser_download_url)"' \
+            | sort -V > assets.txt
+
+          if [ ! -s assets.txt ]; then
+            echo "لم يتم العثور على ملفات mp4 في آخر Release منشور."
+            exit 1
+          fi
+
+          while true; do
+            while IFS=$'\t' read -r name url; do
+              echo "جاري تحميل وبث: $name"
+              curl -L -s "$url" -o current.mp4
+
+              ffmpeg -re -i current.mp4 \
+                -c:v libx264 -preset veryfast -b:v 3000k -maxrate 3000k -bufsize 6000k \
+                -pix_fmt yuv420p -g 60 \
+                -c:a aac -b:a 128k -ar 44100 \
+                -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY"
+
+              rm -f current.mp4
+            done < assets.txt
+          done

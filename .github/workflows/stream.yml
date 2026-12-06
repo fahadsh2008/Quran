@@ -5,25 +5,32 @@ on:
   schedule:
     - cron: '0 */6 * * *'
 
+permissions:
+  contents: write
+
 jobs:
   stream:
     runs-on: ubuntu-latest
     timeout-minutes: 350
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg jq
 
-      - name: Fetch and stream videos sequentially
+      - name: Fetch and stream videos sequentially from next file
         env:
           STREAM_KEY: ${{ secrets.TWITCH_STREAM_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          mkdir -p stream_work
-          cd stream_work
+          STATE_FILE=".github/stream_state.txt"
+          mkdir -p "$HOME/stream_work"
+          cd "$HOME/stream_work"
 
           LATEST_TAG=$(gh release list --repo "$REPO" --limit 1 --json tagName --jq '.[0].tagName')
           if [ -z "$LATEST_TAG" ]; then
@@ -41,28 +48,59 @@ jobs:
             exit 1
           fi
 
+          mapfile -t ALL_FILES < files.txt
+          TOTAL=${#ALL_FILES[@]}
+          START_INDEX=0
+
+          REPO_DIR="$GITHUB_WORKSPACE"
+          if [ -f "$REPO_DIR/$STATE_FILE" ]; then
+            LAST_FILE=$(tr -d '\r\n' < "$REPO_DIR/$STATE_FILE")
+            for i in "${!ALL_FILES[@]}"; do
+              if [ "${ALL_FILES[$i]}" = "$LAST_FILE" ]; then
+                START_INDEX=$(( (i + 1) % TOTAL ))
+                echo "آخر فيديو تم البدء به قبل الانقطاع: $LAST_FILE — سيتم البدء من الفيديو التالي: ${ALL_FILES[$START_INDEX]}"
+                break
+              fi
+            done
+          fi
+
+          IDX=$START_INDEX
           while true; do
-            while IFS= read -r file; do
-              [ -z "$file" ] && continue
-              rm -f current.mp4
-              echo "جاري تحميل: $file"
-              if ! gh release download "$LATEST_TAG" --repo "$REPO" -p "$file" -O current.mp4; then
-                echo "تعذر تحميل الملف: $file — سيتم تخطيه"
-                continue
-              fi
+            file="${ALL_FILES[$IDX]}"
+            rm -f current.mp4
 
-              if [ ! -s current.mp4 ]; then
-                echo "الملف فارغ: $file — سيتم تخطيه"
-                continue
-              fi
+            # تسجيل الفيديو الحالي كآخر فيديو تم البدء ببثه
+            mkdir -p "$(dirname "$REPO_DIR/$STATE_FILE")"
+            printf '%s\n' "$file" > "$REPO_DIR/$STATE_FILE"
+            (
+              cd "$REPO_DIR"
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add "$STATE_FILE"
+              git commit -m "Update last streamed video: $file" --quiet || true
+              git push --quiet || true
+            )
 
-              echo "جاري بث: $file"
-              ffmpeg -nostdin -re -i current.mp4 \
-                -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k \
-                -pix_fmt yuv420p -g 60 \
-                -c:a aac -b:a 128k -ar 44100 \
-                -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY" || true
+            echo "جاري تحميل: $file"
+            if ! gh release download "$LATEST_TAG" --repo "$REPO" -p "$file" -O current.mp4; then
+              echo "تعذر تحميل الملف: $file — سيتم تخطيه"
+              IDX=$(( (IDX + 1) % TOTAL ))
+              continue
+            fi
 
-              rm -f current.mp4
-            done < files.txt
+            if [ ! -s current.mp4 ]; then
+              echo "الملف فارغ: $file — سيتم تخطيه"
+              IDX=$(( (IDX + 1) % TOTAL ))
+              continue
+            fi
+
+            echo "جاري بث: $file"
+            ffmpeg -nostdin -re -i current.mp4 \
+              -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -pix_fmt yuv420p -g 60 \
+              -c:a aac -b:a 128k -ar 44100 \
+              -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY" || true
+
+            rm -f current.mp4
+            IDX=$(( (IDX + 1) % TOTAL ))
           done

@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: twitch-quran-stream
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   stream:
@@ -26,7 +26,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg jq
+          sudo apt-get install -y ffmpeg jq coreutils
 
       - name: Fetch and stream videos sequentially from next file
         env:
@@ -73,7 +73,7 @@ jobs:
             for i in "${!ALL_FILES[@]}"; do
               if [ "${ALL_FILES[$i]}" = "$LAST_FILE" ]; then
                 START_INDEX=$(( (i + 1) % TOTAL ))
-                echo "آخر فيديو تم البدء به: $LAST_FILE — سيتم البدء من: ${ALL_FILES[$START_INDEX]}"
+                echo "آخر ملف مسجل: $LAST_FILE — سيتم البدء من: ${ALL_FILES[$START_INDEX]}"
                 break
               fi
             done
@@ -85,8 +85,33 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           )
 
+          save_state() {
+            local done_file="$1"
+            mkdir -p "$(dirname "$REPO_DIR/$STATE_FILE")"
+            printf '%s\n' "$done_file" > "$REPO_DIR/$STATE_FILE"
+            (
+              cd "$REPO_DIR"
+              git pull --rebase --quiet || true
+              git add "$STATE_FILE"
+              if ! git diff --cached --quiet; then
+                git commit -m "Update last streamed video: $done_file" --quiet
+                git push --quiet || true
+              fi
+            )
+          }
+
           IDX=$START_INDEX
+          START_EPOCH=$(date +%s)
+          MAX_RUN_SECONDS=$(( 325 * 60 ))
+
           while true; do
+            NOW_EPOCH=$(date +%s)
+            ELAPSED=$(( NOW_EPOCH - START_EPOCH ))
+            if [ "$ELAPSED" -ge "$MAX_RUN_SECONDS" ]; then
+              echo "تم الوصول للحد الزمني المخصص (325 دقيقة)؛ سيتم إغلاق التشغيل الحالي بهدوء وتسليم الدور للتشغيل التالي."
+              break
+            fi
+
             file="${ALL_FILES[$IDX]}"
             rm -f current.mp4
 
@@ -103,25 +128,27 @@ jobs:
               continue
             fi
 
-            mkdir -p "$(dirname "$REPO_DIR/$STATE_FILE")"
-            printf '%s\n' "$file" > "$REPO_DIR/$STATE_FILE"
-            (
-              cd "$REPO_DIR"
-              git add "$STATE_FILE"
-              if ! git diff --cached --quiet; then
-                git commit -m "Update last streamed video: $file" --quiet
-                git pull --rebase --quiet || true
-                git push --quiet || true
-              fi
-            )
-
             echo "جاري بث: $file"
-            ffmpeg -nostdin -re -i current.mp4 \
+            set +e
+            timeout --signal=INT 320m ffmpeg -nostdin -re -i current.mp4 \
               -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k \
               -pix_fmt yuv420p -g 60 \
               -c:a aac -b:a 128k -ar 44100 \
-              -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY" || true
+              -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY"
+            FFMPEG_EXIT=$?
+            set -e
 
             rm -f current.mp4
-            IDX=$(( (IDX + 1) % TOTAL ))
+
+            if [ "$FFMPEG_EXIT" -eq 0 ]; then
+              echo "اكتمل بث الملف بنجاح: $file"
+              save_state "$file"
+              IDX=$(( (IDX + 1) % TOTAL ))
+            elif [ "$FFMPEG_EXIT" -eq 124 ] || [ "$FFMPEG_EXIT" -eq 130 ] || [ "$FFMPEG_EXIT" -eq 2 ]; then
+              echo "تم إيقاف البث بهدوء عند الوصول للمهلة الزمنية؛ سيتم الإكمال من الملف التالي في التشغيل القادم."
+              break
+            else
+              echo "حدث خطأ أثناء بث الملف $file (رمز الخروج: $FFMPEG_EXIT) — سيتم إعادة المحاولة أو الانتقال للتالي."
+              IDX=$(( (IDX + 1) % TOTAL ))
+            fi
           done

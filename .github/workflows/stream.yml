@@ -121,19 +121,22 @@ jobs:
           printf '%s\n' "$TEXT_AR" > bar_ar.txt
           printf '%s\n' "$TEXT_EN" > bar_en.txt
 
-          # توحيد أبعاد الفيديو إلى 1280x720 مع الحفاظ على نسبة الأبعاد دون تشويه
-          BASE_SCALE="scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,setsar=1"
+          # إضافة مساحة سفلية ثابتة (38px) تحت الفيديو الأصلي دون قص أو تغطية ترجمة الآية
+          BAR_H=36
+          GOLD_H=2
+          PAD_BOTTOM=$(( BAR_H + GOLD_H ))
+          OUT_H=$(( 720 + PAD_BOTTOM ))
+
+          BASE_SCALE="scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:${OUT_H}:(ow-iw)/2:(720-ih)/2:black,setsar=1"
 
           SPEED=90
           AR_DUR=26
           EN_DUR=26
           CYCLE=$(( AR_DUR + EN_DUR ))
-          BAR_H=36
           FONT_SIZE=19
-          BOTTOM_OFFSET=0
 
-          BAR_Y=$(( 720 - BAR_H - BOTTOM_OFFSET ))
-          GOLD_Y=$(( BAR_Y - 2 ))
+          GOLD_Y=720
+          BAR_Y=$(( GOLD_Y + GOLD_H ))
           TEXT_Y=$(( BAR_Y + 8 ))
 
           AR_X="(w-(mod(t\\,${CYCLE})*${SPEED}))"
@@ -143,9 +146,9 @@ jobs:
           EN_ENABLE="gte(mod(t\\,${CYCLE}),${AR_DUR})"
 
           if [ -f "$FONT_FILE" ]; then
-            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=${GOLD_Y}:w=iw:h=2:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=${BAR_Y}:w=iw:h=${BAR_H}:color=black@0.85:t=fill,drawtext=fontfile='${FONT_FILE}':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=${TEXT_Y}:box=0,drawtext=fontfile='${FONT_FILE}':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=${TEXT_Y}:box=0"
+            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=${GOLD_Y}:w=iw:h=${GOLD_H}:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=${BAR_Y}:w=iw:h=${BAR_H}:color=black@0.9:t=fill,drawtext=fontfile='${FONT_FILE}':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=${TEXT_Y}:box=0,drawtext=fontfile='${FONT_FILE}':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=${TEXT_Y}:box=0"
           else
-            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=${GOLD_Y}:w=iw:h=2:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=${BAR_Y}:w=iw:h=${BAR_H}:color=black@0.85:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=${TEXT_Y},drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=${TEXT_Y}"
+            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=${GOLD_Y}:w=iw:h=${GOLD_H}:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=${BAR_Y}:w=iw:h=${BAR_H}:color=black@0.9:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=${TEXT_Y},drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=${TEXT_Y}"
           fi
 
           IDX=$START_INDEX

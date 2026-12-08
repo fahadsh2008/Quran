@@ -112,7 +112,7 @@ jobs:
               git pull --rebase --quiet || true
               git add "$STATE_FILE" "$OFFSET_FILE"
               if ! git diff --cached --quiet; then
-                git commit -m "Update stream state: $target_file (offset:${next_offset}s)" --quiet
+                git commit -m "Update stream state: $target_file (offset: ${next_offset}s)" --quiet
                 git push --quiet || true
               fi
             )
@@ -181,3 +181,38 @@ jobs:
 
             echo "جاري بث: $file (من الثانية: ${OFFSET})"
             FILE_START_EPOCH=$(date +%s)
+            set +e
+            timeout --signal=INT "${REMAINING}s" ffmpeg -nostdin -re -ss "$OFFSET" -i current.mp4 \
+              -vf "$VF_FILTER" \
+              -r 30 \
+              -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -pix_fmt yuv420p -g 60 \
+              -c:a aac -b:a 128k -ar 44100 \
+              -flvflags no_duration_filesize \
+              -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY" > ffmpeg_out.log 2>&1
+            FFMPEG_EXIT=$?
+            set -e
+            FILE_END_EPOCH=$(date +%s)
+
+            PLAYED_SECONDS=$(( FILE_END_EPOCH - FILE_START_EPOCH ))
+            [ "$PLAYED_SECONDS" -lt 0 ] && PLAYED_SECONDS=0
+            NEW_OFFSET=$(( OFFSET + PLAYED_SECONDS ))
+
+            rm -f current.mp4
+
+            if [ "$FFMPEG_EXIT" -eq 0 ]; then
+              echo "اكتمل بث الملف بنجاح: $file"
+              LAST_FILE="$file"
+              save_progress "$file" "0"
+              IDX=$(( (IDX + 1) % TOTAL ))
+            elif [ "$FFMPEG_EXIT" -eq 124 ] || [ "$FFMPEG_EXIT" -eq 130 ]; then
+              echo "انتهى الوقت المخصص أثناء بث $file؛ سيتم حفظ الموضع عند ${NEW_OFFSET} ثانية."
+              LAST_FILE="$file"
+              save_progress "$file" "$NEW_OFFSET"
+              break
+            else
+              echo "توقف ffmpeg برمز خروج: $FFMPEG_EXIT — آخر الأسطر:"
+              tail -n 20 ffmpeg_out.log || true
+              break
+            fi
+          done

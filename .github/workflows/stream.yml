@@ -43,7 +43,8 @@ jobs:
 
           STATE_FILE=".github/stream_state.txt"
           FONT_FILE="$GITHUB_WORKSPACE/.github/fonts/Cairo-Bold.ttf"
-          TEXT_BAR="More info: sh123.online/?m=1 | youtube.com/@Fhdxsh بث مباشر للقرآن الكريم مع ترجمة المعاني للإنجليزية  •  اذكروا الله يذكركم  •  لا تنسوا الاشتراك في القناة  •  Live Quran Stream with English Meaning Translation  •  Guidance in every verse, peace in every moment  •  Don't forget to subscribe  •  "
+          TEXT_AR="بث مباشر للقرآن الكريم مع ترجمة المعاني للإنجليزية  •  اذكروا الله يذكركم  •  لا تنسوا الاشتراك في القناة  •  sh123.online/?m=1"
+          TEXT_EN="Live Quran Stream with English Meaning Translation  •  Guidance in every verse, peace in every moment  •  Don't forget to subscribe  •  youtube.com/@Fhdxsh"
           WORK_DIR="$HOME/stream_work"
           REPO_DIR="$GITHUB_WORKSPACE"
 
@@ -102,12 +103,17 @@ jobs:
             )
           }
 
-          printf '%s\n' "$TEXT_BAR" > bar.txt
+          printf '%s\n' "$TEXT_AR" > bar_ar.txt
+          printf '%s\n' "$TEXT_EN" > bar_en.txt
+
+          # دورة كل نص تقريباً (عرض الشاشة 640 + طول نص تقديري ~950 بسرعة 85px/s ≈ 18 ثانية)، فنؤخر الإنجليزي 9 ثوانٍ
+          AR_X="-tw+mod(t*85\,w+tw)"
+          EN_X="w-mod(max(t-9\,0)*85\,w+tw)"
 
           if [ -f "$FONT_FILE" ]; then
-            VF_FILTER="drawbox=x=0:y=ih-38:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-36:w=iw:h=36:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar.txt':reload=0:fontcolor=white:fontsize=18:x=-tw+mod(t*85\,w+tw):y=h-27:box=0"
+            VF_FILTER="drawbox=x=0:y=ih-38:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-36:w=iw:h=36:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=18:x=${AR_X}:y=h-27:box=0,drawtext=fontfile='$FONT_FILE':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=18:enable='gte(t,9)':x=${EN_X}:y=h-27:box=0"
           else
-            VF_FILTER="drawbox=x=0:y=ih-38:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-36:w=iw:h=36:color=black@0.75:t=fill,drawtext=textfile='bar.txt':reload=0:fontcolor=white:fontsize=18:x=-tw+mod(t*85\,w+tw):y=h-27"
+            VF_FILTER="drawbox=x=0:y=ih-38:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-36:w=iw:h=36:color=black@0.75:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=18:x=${AR_X}:y=h-27,drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=18:enable='gte(t,9)':x=${EN_X}:y=h-27"
           fi
 
           IDX=$START_INDEX

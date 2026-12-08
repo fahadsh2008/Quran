@@ -105,9 +105,9 @@ jobs:
           printf '%s\n' "$TEXT_BAR" > bar.txt
 
           if [ -f "$FONT_FILE" ]; then
-            VF_FILTER="drawbox=x=0:y=ih-58:w=iw:h=3:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-55:w=iw:h=55:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar.txt':reload=0:fontcolor=white:fontsize=24:x=w-mod(t*90\,w+tw):y=h-38:box=0"
+            VF_FILTER="drawbox=x=0:y=ih-38:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-36:w=iw:h=36:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar.txt':reload=0:fontcolor=white:fontsize=18:x=-tw+mod(t*85\,w+tw):y=h-27:box=0"
           else
-            VF_FILTER="drawbox=x=0:y=ih-58:w=iw:h=3:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-55:w=iw:h=55:color=black@0.75:t=fill,drawtext=textfile='bar.txt':reload=0:fontcolor=white:fontsize=24:x=w-mod(t*90\,w+tw):y=h-38"
+            VF_FILTER="drawbox=x=0:y=ih-38:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-36:w=iw:h=36:color=black@0.75:t=fill,drawtext=textfile='bar.txt':reload=0:fontcolor=white:fontsize=18:x=-tw+mod(t*85\,w+tw):y=h-27"
           fi
 
           IDX=$START_INDEX

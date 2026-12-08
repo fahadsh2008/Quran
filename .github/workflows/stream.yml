@@ -43,7 +43,7 @@ jobs:
 
           STATE_FILE=".github/stream_state.txt"
           FONT_FILE="$GITHUB_WORKSPACE/.github/fonts/Cairo-Bold.ttf"
-          TEXT_AR="youtube.com/@Fhdxsh بث مباشر للقرآن الكريم مع ترجمة المعاني للإنجليزية  •  اذكروا الله يذكركم  •  لا تنسوا الاشتراك في القناة   "
+          TEXT_AR="youtube.com/@Fhdxsh بث مباشر للقرآن الكريم مع ترجمة المعاني للإنجليزية  •  اذكروا الله يذكركم  •  لا تنسوا الاشتراك في القناة"
           TEXT_EN="Live Quran Stream with English Meaning Translation  •  Guidance in every verse, peace in every moment  •  Don't forget to subscribe  •  youtube.com/@Fhdxsh"
           WORK_DIR="$HOME/stream_work"
           REPO_DIR="$GITHUB_WORKSPACE"
@@ -122,9 +122,9 @@ jobs:
           EN_ENABLE="gte(mod(t\,${CYCLE})\,${AR_DUR})"
 
           if [ -f "$FONT_FILE" ]; then
-            VF_FILTER="drawbox=x=0:y=ih-38:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-36:w=iw:h=36:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=18:enable='${AR_ENABLE}':x=${AR_X}:y=h-27:box=0,drawtext=fontfile='$FONT_FILE':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=18:enable='${EN_ENABLE}':x=${EN_X}:y=h-27:box=0"
+            VF_FILTER="drawbox=x=0:y=ih-30:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-28:w=iw:h=28:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=15:enable='${AR_ENABLE}':x=${AR_X}:y=h-21:box=0,drawtext=fontfile='$FONT_FILE':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=15:enable='${EN_ENABLE}':x=${EN_X}:y=h-21:box=0"
           else
-            VF_FILTER="drawbox=x=0:y=ih-38:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-36:w=iw:h=36:color=black@0.75:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=18:enable='${AR_ENABLE}':x=${AR_X}:y=h-27,drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=18:enable='${EN_ENABLE}':x=${EN_X}:y=h-27"
+            VF_FILTER="drawbox=x=0:y=ih-30:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-28:w=iw:h=28:color=black@0.75:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=15:enable='${AR_ENABLE}':x=${AR_X}:y=h-21,drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=15:enable='${EN_ENABLE}':x=${EN_X}:y=h-21"
           fi
 
           IDX=$START_INDEX

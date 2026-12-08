@@ -3,7 +3,7 @@ name: Twitch Quran Stream
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '0 */7 * * *'
 
 permissions:
   contents: write
@@ -42,6 +42,7 @@ jobs:
           fi
 
           STATE_FILE=".github/stream_state.txt"
+          OFFSET_FILE=".github/stream_offset.txt"
           FONT_FILE="$GITHUB_WORKSPACE/.github/fonts/Cairo-Bold.ttf"
           TEXT_AR="youtube.com/@Fhdxsh بث مباشر للقرآن الكريم مع ترجمة المعاني للإنجليزية  •  اذكروا الله يذكركم  •  لا تنسوا الاشتراك في القناة"
           TEXT_EN="Live Quran Stream with English Meaning Translation  •  Guidance in every verse, peace in every moment  •  Don't forget to subscribe  •  youtube.com/@Fhdxsh"
@@ -70,13 +71,25 @@ jobs:
           mapfile -t ALL_FILES < files.txt
           TOTAL=${#ALL_FILES[@]}
           START_INDEX=0
+          LAST_FILE=""
+          SAVED_OFFSET=0
 
           if [ -f "$REPO_DIR/$STATE_FILE" ]; then
             LAST_FILE=$(tr -d '\r\n' < "$REPO_DIR/$STATE_FILE")
+            if [ -f "$REPO_DIR/$OFFSET_FILE" ]; then
+              SAVED_OFFSET=$(tr -d '\r\n' < "$REPO_DIR/$OFFSET_FILE")
+              [[ "$SAVED_OFFSET" =~ ^[0-9]+$ ]] || SAVED_OFFSET=0
+            fi
+
             for i in "${!ALL_FILES[@]}"; do
               if [ "${ALL_FILES[$i]}" = "$LAST_FILE" ]; then
-                START_INDEX=$(( (i + 1) % TOTAL ))
-                echo "آخر ملف مسجل: $LAST_FILE — سيتم البدء من: ${ALL_FILES[$START_INDEX]}"
+                if [ "$SAVED_OFFSET" -gt 0 ]; then
+                  START_INDEX="$i"
+                  echo "آخر ملف قيد الاستئناف: $LAST_FILE عند ${SAVED_OFFSET} ثانية"
+                else
+                  START_INDEX=$(( (i + 1) % TOTAL ))
+                  echo "آخر ملف مكتمل: $LAST_FILE — سيتم البدء من: ${ALL_FILES[$START_INDEX]}"
+                fi
                 break
               fi
             done
@@ -88,16 +101,18 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           )
 
-          save_state() {
-            local done_file="$1"
+          save_progress() {
+            local target_file="$1"
+            local next_offset="$2"
             mkdir -p "$(dirname "$REPO_DIR/$STATE_FILE")"
-            printf '%s\n' "$done_file" > "$REPO_DIR/$STATE_FILE"
+            printf '%s\n' "$target_file" > "$REPO_DIR/$STATE_FILE"
+            printf '%s\n' "$next_offset" > "$REPO_DIR/$OFFSET_FILE"
             (
               cd "$REPO_DIR"
               git pull --rebase --quiet || true
-              git add "$STATE_FILE"
+              git add "$STATE_FILE" "$OFFSET_FILE"
               if ! git diff --cached --quiet; then
-                git commit -m "Update last streamed video: $done_file" --quiet
+                git commit -m "Update stream state: $target_file (offset: ${next_offset}s)" --quiet
                 git push --quiet || true
               fi
             )
@@ -129,7 +144,7 @@ jobs:
 
           IDX=$START_INDEX
           START_EPOCH=$(date +%s)
-          MAX_RUN_SECONDS=$(( 325 * 60 ))
+          MAX_RUN_SECONDS=$(( 320 * 60 ))
 
           while true; do
             NOW_EPOCH=$(date +%s)
@@ -137,12 +152,18 @@ jobs:
             REMAINING=$(( MAX_RUN_SECONDS - ELAPSED ))
 
             if [ "$REMAINING" -le 30 ]; then
-              echo "تم الوصول للحد الزمني المخصص (325 دقيقة)؛ سيتم إغلاق التشغيل الحالي بهدوء."
+              echo "تم الوصول للحد الزمني المخصص (320 دقيقة)؛ سيتم إغلاق التشغيل الحالي بهدوء."
               break
             fi
 
             file="${ALL_FILES[$IDX]}"
             rm -f current.mp4
+
+            OFFSET=0
+            if [ "$file" = "$LAST_FILE" ] && [ "$SAVED_OFFSET" -gt 0 ]; then
+              OFFSET="$SAVED_OFFSET"
+              SAVED_OFFSET=0
+            fi
 
             echo "جاري تحميل: $file"
             if ! gh release download "$LATEST_TAG" --repo "$REPO" -p "$file" -O current.mp4; then
@@ -155,9 +176,10 @@ jobs:
               break
             fi
 
-            echo "جاري بث: $file"
+            echo "جاري بث: $file (من الثانية: ${OFFSET})"
+            FILE_START_EPOCH=$(date +%s)
             set +e
-            timeout --signal=INT "${REMAINING}s" ffmpeg -nostdin -re -i current.mp4 \
+            timeout --signal=INT "${REMAINING}s" ffmpeg -nostdin -re -ss "$OFFSET" -i current.mp4 \
               -vf "$VF_FILTER" \
               -r 30 \
               -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k \
@@ -167,15 +189,23 @@ jobs:
               -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY" > ffmpeg_out.log 2>&1
             FFMPEG_EXIT=$?
             set -e
+            FILE_END_EPOCH=$(date +%s)
+
+            PLAYED_SECONDS=$(( FILE_END_EPOCH - FILE_START_EPOCH ))
+            [ "$PLAYED_SECONDS" -lt 0 ] && PLAYED_SECONDS=0
+            NEW_OFFSET=$(( OFFSET + PLAYED_SECONDS ))
 
             rm -f current.mp4
 
             if [ "$FFMPEG_EXIT" -eq 0 ]; then
               echo "اكتمل بث الملف بنجاح: $file"
-              save_state "$file"
+              LAST_FILE="$file"
+              save_progress "$file" "0"
               IDX=$(( (IDX + 1) % TOTAL ))
             elif [ "$FFMPEG_EXIT" -eq 124 ] || [ "$FFMPEG_EXIT" -eq 130 ]; then
-              echo "انتهى الوقت المخصص أثناء بث $file؛ سيتم إيقاف التشغيل بهدوء."
+              echo "انتهى الوقت المخصص أثناء بث $file؛ سيتم حفظ الموضع عند ${NEW_OFFSET} ثانية."
+              LAST_FILE="$file"
+              save_progress "$file" "$NEW_OFFSET"
               break
             else
               echo "توقف ffmpeg برمز خروج: $FFMPEG_EXIT — آخر الأسطر:"

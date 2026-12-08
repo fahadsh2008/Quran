@@ -128,21 +128,22 @@ jobs:
           AR_DUR=24
           EN_DUR=24
           CYCLE=$(( AR_DUR + EN_DUR ))
-
-          # العربي يتحرك خلال النصف الأول من الدورة ثم يظهر الإنجليزي في النصف الثاني
-          AR_X="w-(mod(t,${CYCLE})*${SPEED})"
-          AR_ENABLE="between(mod(t,${CYCLE}),0,${AR_DUR})"
-
-          EN_X="w-((mod(t,${CYCLE})-${AR_DUR})*${SPEED})"
-          EN_ENABLE="gte(mod(t,${CYCLE}),${AR_DUR})"
-
           BAR_H=34
           FONT_SIZE=18
+          BAR_Y=$(( 720 - BAR_H ))
+          GOLD_Y=$(( 720 - BAR_H - 2 ))
+          TEXT_Y=$(( 720 - BAR_H + 8 ))
+
+          AR_X="(w-(mod(t\\,${CYCLE})*${SPEED}))"
+          AR_ENABLE="between(mod(t\\,${CYCLE}),0,${AR_DUR})"
+
+          EN_X="(w-((mod(t\\,${CYCLE})-${AR_DUR})*${SPEED}))"
+          EN_ENABLE="gte(mod(t\\,${CYCLE}),${AR_DUR})"
 
           if [ -f "$FONT_FILE" ]; then
-            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=ih-${BAR_H}-2:w=iw:h=2:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=ih-${BAR_H}:w=iw:h=${BAR_H}:color=black@0.85:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=h-${BAR_H}+8:box=0,drawtext=fontfile='$FONT_FILE':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=h-${BAR_H}+8:box=0"
+            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=${GOLD_Y}:w=iw:h=2:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=${BAR_Y}:w=iw:h=${BAR_H}:color=black@0.85:t=fill,drawtext=fontfile='${FONT_FILE}':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=${TEXT_Y}:box=0,drawtext=fontfile='${FONT_FILE}':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=${TEXT_Y}:box=0"
           else
-            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=ih-${BAR_H}-2:w=iw:h=2:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=ih-${BAR_H}:w=iw:h=${BAR_H}:color=black@0.85:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=h-${BAR_H}+8,drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=h-${BAR_H}+8"
+            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=${GOLD_Y}:w=iw:h=2:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=${BAR_Y}:w=iw:h=${BAR_H}:color=black@0.85:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=${TEXT_Y},drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=${TEXT_Y}"
           fi
 
           IDX=$START_INDEX

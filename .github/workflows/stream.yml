@@ -42,6 +42,8 @@ jobs:
           fi
 
           STATE_FILE=".github/stream_state.txt"
+          FONT_FILE="$GITHUB_WORKSPACE/.github/fonts/Cairo-Bold.ttf"
+          TEXT_BAR="بث مباشر للقرآن الكريم  •  اذكروا الله يذكركم"
           WORK_DIR="$HOME/stream_work"
           REPO_DIR="$GITHUB_WORKSPACE"
 
@@ -100,6 +102,12 @@ jobs:
             )
           }
 
+          if [ -f "$FONT_FILE" ]; then
+            VF_FILTER="drawbox=x=0:y=ih-84:w=iw:h=4:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-80:w=iw:h=80:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':text='$TEXT_BAR':fontcolor=white:fontsize=34:x=(w-text_w)/2:y=ih-60:box=0"
+          else
+            VF_FILTER="drawbox=x=0:y=ih-84:w=iw:h=4:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-80:w=iw:h=80:color=black@0.75:t=fill,drawtext=text='$TEXT_BAR':fontcolor=white:fontsize=34:x=(w-text_w)/2:y=ih-60"
+          fi
+
           IDX=$START_INDEX
           START_EPOCH=$(date +%s)
           MAX_RUN_SECONDS=$(( 325 * 60 ))
@@ -107,8 +115,10 @@ jobs:
           while true; do
             NOW_EPOCH=$(date +%s)
             ELAPSED=$(( NOW_EPOCH - START_EPOCH ))
-            if [ "$ELAPSED" -ge "$MAX_RUN_SECONDS" ]; then
-              echo "تم الوصول للحد الزمني المخصص (325 دقيقة)؛ سيتم إغلاق التشغيل الحالي بهدوء وتسليم الدور للتشغيل التالي."
+            REMAINING=$(( MAX_RUN_SECONDS - ELAPSED ))
+
+            if [ "$REMAINING" -le 30 ]; then
+              echo "تم الوصول للحد الزمني المخصص (325 دقيقة)؛ سيتم إغلاق التشغيل الحالي بهدوء."
               break
             fi
 
@@ -130,10 +140,13 @@ jobs:
 
             echo "جاري بث: $file"
             set +e
-            timeout --signal=INT 320m ffmpeg -nostdin -re -i current.mp4 \
+            timeout --signal=INT "${REMAINING}s" ffmpeg -nostdin -re -i current.mp4 \
+              -vf "$VF_FILTER" \
+              -r 30 \
               -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k \
               -pix_fmt yuv420p -g 60 \
               -c:a aac -b:a 128k -ar 44100 \
+              -flvflags no_duration_filesize \
               -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY"
             FFMPEG_EXIT=$?
             set -e
@@ -144,11 +157,11 @@ jobs:
               echo "اكتمل بث الملف بنجاح: $file"
               save_state "$file"
               IDX=$(( (IDX + 1) % TOTAL ))
-            elif [ "$FFMPEG_EXIT" -eq 124 ] || [ "$FFMPEG_EXIT" -eq 130 ] || [ "$FFMPEG_EXIT" -eq 2 ]; then
-              echo "تم إيقاف البث بهدوء عند الوصول للمهلة الزمنية؛ سيتم الإكمال من الملف التالي في التشغيل القادم."
+            elif [ "$FFMPEG_EXIT" -eq 124 ] || [ "$FFMPEG_EXIT" -eq 130 ]; then
+              echo "انتهى الوقت المخصص أثناء بث $file؛ سيتم إيقاف التشغيل بهدوء."
               break
             else
-              echo "حدث خطأ أثناء بث الملف $file (رمز الخروج: $FFMPEG_EXIT) — سيتم إعادة المحاولة أو الانتقال للتالي."
+              echo "حدث خطأ أثناء بث الملف $file (رمز الخروج: $FFMPEG_EXIT) — سيتم الانتقال للملف التالي."
               IDX=$(( (IDX + 1) % TOTAL ))
             fi
           done

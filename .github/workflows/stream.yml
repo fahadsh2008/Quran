@@ -112,7 +112,7 @@ jobs:
               git pull --rebase --quiet || true
               git add "$STATE_FILE" "$OFFSET_FILE"
               if ! git diff --cached --quiet; then
-                git commit -m "Update stream state: $target_file (offset: ${next_offset}s)" --quiet
+                git commit -m "Update stream state: $target_file (offset:${next_offset}s)" --quiet
                 git push --quiet || true
               fi
             )
@@ -121,25 +121,28 @@ jobs:
           printf '%s\n' "$TEXT_AR" > bar_ar.txt
           printf '%s\n' "$TEXT_EN" > bar_en.txt
 
-          # تقدير زمن عبور النص بالكامل عبر الشاشة بسرعة 85px/s (أمان إضافي لعدم التداخل)
-          SPEED=85
-          AR_DUR=22
-          EN_DUR=22
+          # توحيد أبعاد الفيديو إلى 1280x720 مع الحفاظ على نسبة الأبعاد دون تشويه
+          BASE_SCALE="scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,setsar=1"
+
+          SPEED=90
+          AR_DUR=24
+          EN_DUR=24
           CYCLE=$(( AR_DUR + EN_DUR ))
 
-          # موقع النص العربي (يسار -> يمين) خلال النصف الأول من الدورة فقط
-          AR_X="-tw+mod(mod(t\,${CYCLE})\*${SPEED}\,w+tw)"
-          AR_ENABLE="lt(mod(t\,${CYCLE})\,${AR_DUR})"
+          # العربي يتحرك خلال النصف الأول من الدورة ثم يظهر الإنجليزي في النصف الثاني
+          AR_X="w-(mod(t,${CYCLE})*${SPEED})"
+          AR_ENABLE="between(mod(t,${CYCLE}),0,${AR_DUR})"
 
-          # موقع النص الإنجليزي (يمين -> يسار) خلال النصف الثاني من الدورة فقط بعد انتهاء العربي
-          EN_T="(mod(t\,${CYCLE})-${AR_DUR})"
-          EN_X="w-mod(${EN_T}\*${SPEED}\,w+tw)"
-          EN_ENABLE="gte(mod(t\,${CYCLE})\,${AR_DUR})"
+          EN_X="w-((mod(t,${CYCLE})-${AR_DUR})*${SPEED})"
+          EN_ENABLE="gte(mod(t,${CYCLE}),${AR_DUR})"
+
+          BAR_H=34
+          FONT_SIZE=18
 
           if [ -f "$FONT_FILE" ]; then
-            VF_FILTER="drawbox=x=0:y=ih-30:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-28:w=iw:h=28:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=15:enable='${AR_ENABLE}':x=${AR_X}:y=h-21:box=0,drawtext=fontfile='$FONT_FILE':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=15:enable='${EN_ENABLE}':x=${EN_X}:y=h-21:box=0"
+            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=ih-${BAR_H}-2:w=iw:h=2:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=ih-${BAR_H}:w=iw:h=${BAR_H}:color=black@0.85:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=h-${BAR_H}+8:box=0,drawtext=fontfile='$FONT_FILE':textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=h-${BAR_H}+8:box=0"
           else
-            VF_FILTER="drawbox=x=0:y=ih-30:w=iw:h=2:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-28:w=iw:h=28:color=black@0.75:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=15:enable='${AR_ENABLE}':x=${AR_X}:y=h-21,drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=15:enable='${EN_ENABLE}':x=${EN_X}:y=h-21"
+            VF_FILTER="${BASE_SCALE},drawbox=x=0:y=ih-${BAR_H}-2:w=iw:h=2:color=0xD4AF37@0.95:t=fill,drawbox=x=0:y=ih-${BAR_H}:w=iw:h=${BAR_H}:color=black@0.85:t=fill,drawtext=textfile='bar_ar.txt':reload=0:fontcolor=white:fontsize=${FONT_SIZE}:enable='${AR_ENABLE}':x=${AR_X}:y=h-${BAR_H}+8,drawtext=textfile='bar_en.txt':reload=0:fontcolor=0xF5E6A8:fontsize=${FONT_SIZE}:enable='${EN_ENABLE}':x=${EN_X}:y=h-${BAR_H}+8"
           fi
 
           IDX=$START_INDEX
@@ -178,38 +181,3 @@ jobs:
 
             echo "جاري بث: $file (من الثانية: ${OFFSET})"
             FILE_START_EPOCH=$(date +%s)
-            set +e
-            timeout --signal=INT "${REMAINING}s" ffmpeg -nostdin -re -ss "$OFFSET" -i current.mp4 \
-              -vf "$VF_FILTER" \
-              -r 30 \
-              -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k \
-              -pix_fmt yuv420p -g 60 \
-              -c:a aac -b:a 128k -ar 44100 \
-              -flvflags no_duration_filesize \
-              -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY" > ffmpeg_out.log 2>&1
-            FFMPEG_EXIT=$?
-            set -e
-            FILE_END_EPOCH=$(date +%s)
-
-            PLAYED_SECONDS=$(( FILE_END_EPOCH - FILE_START_EPOCH ))
-            [ "$PLAYED_SECONDS" -lt 0 ] && PLAYED_SECONDS=0
-            NEW_OFFSET=$(( OFFSET + PLAYED_SECONDS ))
-
-            rm -f current.mp4
-
-            if [ "$FFMPEG_EXIT" -eq 0 ]; then
-              echo "اكتمل بث الملف بنجاح: $file"
-              LAST_FILE="$file"
-              save_progress "$file" "0"
-              IDX=$(( (IDX + 1) % TOTAL ))
-            elif [ "$FFMPEG_EXIT" -eq 124 ] || [ "$FFMPEG_EXIT" -eq 130 ]; then
-              echo "انتهى الوقت المخصص أثناء بث $file؛ سيتم حفظ الموضع عند ${NEW_OFFSET} ثانية."
-              LAST_FILE="$file"
-              save_progress "$file" "$NEW_OFFSET"
-              break
-            else
-              echo "توقف ffmpeg برمز خروج: $FFMPEG_EXIT — آخر الأسطر:"
-              tail -n 20 ffmpeg_out.log || true
-              break
-            fi
-          done

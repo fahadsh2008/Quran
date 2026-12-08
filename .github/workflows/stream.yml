@@ -130,7 +130,7 @@ jobs:
           CYCLE=$(( AR_DUR + EN_DUR ))
           BAR_H=36
           FONT_SIZE=19
-          BOTTOM_OFFSET=32
+          BOTTOM_OFFSET=0
 
           BAR_Y=$(( 720 - BAR_H - BOTTOM_OFFSET ))
           GOLD_Y=$(( BAR_Y - 2 ))

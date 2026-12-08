@@ -43,7 +43,7 @@ jobs:
 
           STATE_FILE=".github/stream_state.txt"
           FONT_FILE="$GITHUB_WORKSPACE/.github/fonts/Cairo-Bold.ttf"
-          TEXT_BAR="More info: sh123.online/?m=1 | youtube.com/@Fhdxsh بث مباشر للقرآن الكريم مع ترجمة المعاني للإنجليزية  •  اذكروا الله يذكركم  •  لا تنسوا الاشتراك في القناة  •  "
+          TEXT_BAR="بث مباشر للقرآن الكريم مع ترجمة المعاني للإنجليزية  •  اذكروا الله يذكركم  •  لا تنسوا الاشتراك في القناة  •  Live Quran Stream with English Meaning Translation  •  Guidance in every verse, peace in every moment  •  Don't forget to subscribe  •  More info: sh123.online/?m=1 | youtube.com/@Fhdxsh"
           WORK_DIR="$HOME/stream_work"
           REPO_DIR="$GITHUB_WORKSPACE"
 

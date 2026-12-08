@@ -43,7 +43,7 @@ jobs:
 
           STATE_FILE=".github/stream_state.txt"
           FONT_FILE="$GITHUB_WORKSPACE/.github/fonts/Cairo-Bold.ttf"
-          TEXT_BAR="بث مباشر للقرآن الكريم  •  اذكروا الله يذكركم"
+          TEXT_BAR="بث مباشر للقرآن الكريم مع ترجمة المعاني للإنجليزية  •  اذكروا الله يذكركم  •  لا تنسوا الاشتراك في القناة  •  More info: sh123.online/?m=1 | youtube.com/@Fhdxsh"
           WORK_DIR="$HOME/stream_work"
           REPO_DIR="$GITHUB_WORKSPACE"
 
@@ -102,10 +102,12 @@ jobs:
             )
           }
 
+          printf '%s\n' "$TEXT_BAR" > bar.txt
+
           if [ -f "$FONT_FILE" ]; then
-            VF_FILTER="drawbox=x=0:y=ih-84:w=iw:h=4:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-80:w=iw:h=80:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':text='$TEXT_BAR':fontcolor=white:fontsize=34:x=(w-text_w)/2:y=ih-60:box=0"
+            VF_FILTER="drawbox=x=0:y=ih-84:w=iw:h=4:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-80:w=iw:h=80:color=black@0.75:t=fill,drawtext=fontfile='$FONT_FILE':textfile='bar.txt':reload=0:fontcolor=white:fontsize=28:x=(w-text_w)/2:y=ih-54:box=0"
           else
-            VF_FILTER="drawbox=x=0:y=ih-84:w=iw:h=4:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-80:w=iw:h=80:color=black@0.75:t=fill,drawtext=text='$TEXT_BAR':fontcolor=white:fontsize=34:x=(w-text_w)/2:y=ih-60"
+            VF_FILTER="drawbox=x=0:y=ih-84:w=iw:h=4:color=0xD4AF37@0.9:t=fill,drawbox=x=0:y=ih-80:w=iw:h=80:color=black@0.75:t=fill,drawtext=textfile='bar.txt':reload=0:fontcolor=white:fontsize=28:x=(w-text_w)/2:y=ih-54"
           fi
 
           IDX=$START_INDEX
@@ -127,15 +129,13 @@ jobs:
 
             echo "جاري تحميل: $file"
             if ! gh release download "$LATEST_TAG" --repo "$REPO" -p "$file" -O current.mp4; then
-              echo "تعذر تحميل الملف: $file — سيتم تخطيه"
-              IDX=$(( (IDX + 1) % TOTAL ))
-              continue
+              echo "تعذر تحميل الملف: $file"
+              break
             fi
 
             if [ ! -s current.mp4 ]; then
-              echo "الملف فارغ: $file — سيتم تخطيه"
-              IDX=$(( (IDX + 1) % TOTAL ))
-              continue
+              echo "الملف فارغ: $file"
+              break
             fi
 
             echo "جاري بث: $file"
@@ -147,7 +147,7 @@ jobs:
               -pix_fmt yuv420p -g 60 \
               -c:a aac -b:a 128k -ar 44100 \
               -flvflags no_duration_filesize \
-              -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY"
+              -f flv "rtmp://live.twitch.tv/app/$STREAM_KEY" > ffmpeg_out.log 2>&1
             FFMPEG_EXIT=$?
             set -e
 
@@ -161,7 +161,8 @@ jobs:
               echo "انتهى الوقت المخصص أثناء بث $file؛ سيتم إيقاف التشغيل بهدوء."
               break
             else
-              echo "حدث خطأ أثناء بث الملف $file (رمز الخروج: $FFMPEG_EXIT) — سيتم الانتقال للملف التالي."
-              IDX=$(( (IDX + 1) % TOTAL ))
+              echo "توقف ffmpeg برمز خروج: $FFMPEG_EXIT — آخر الأسطر:"
+              tail -n 20 ffmpeg_out.log || true
+              break
             fi
           done
